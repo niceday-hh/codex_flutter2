@@ -17,25 +17,76 @@ class MemoReveal extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: animation,
-    builder: (_, c) {
-      final t = animation.value;
-      if (t >= 1) return c!;
-      return Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * shift),
-          child: Transform.scale(
-            scale: MemoMotion.enterScale + (1 - MemoMotion.enterScale) * t,
-            alignment: Alignment.center,
-            child: c,
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (_, c) {
+        final t = animation.value;
+        if (t >= 1) return c!;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * shift),
+            child: Transform.scale(
+              scale: MemoMotion.enterScale + (1 - MemoMotion.enterScale) * t,
+              alignment: Alignment.center,
+              child: c,
+            ),
           ),
-        ),
-      );
-    },
-    child: child,
-  );
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// Respond-on-press tactile scale wrapper inspired by Apple Fluid Interfaces.
+///
+/// Reacts immediately on pointer down (`75ms`) without intercepting hit-tests
+/// or gestures, settles with a one-shot release curve, and disables itself when
+/// the platform requests reduced motion. Zero idle tickers.
+class MemoPressScale extends StatefulWidget {
+  final Widget child;
+  final double scale;
+  final bool enabled;
+
+  const MemoPressScale({
+    super.key,
+    required this.child,
+    this.scale = MemoMotion.pressScale,
+    this.enabled = true,
+  });
+
+  @override
+  State<MemoPressScale> createState() => _MemoPressScaleState();
+}
+
+class _MemoPressScaleState extends State<MemoPressScale> {
+  bool _down = false;
+
+  void _setDown(bool value) {
+    if (_down == value || !mounted) return;
+    setState(() => _down = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!widget.enabled || reduced) return widget.child;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _setDown(true),
+      onPointerUp: (_) => _setDown(false),
+      onPointerCancel: (_) => _setDown(false),
+      child: AnimatedScale(
+        scale: _down ? widget.scale : 1.0,
+        duration: _down ? MemoMotion.pressFast : MemoMotion.press,
+        curve: _down ? Curves.easeOutCubic : Curves.easeOutBack,
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// Swaps a run of text on change, sliding the new value in from [direction]
@@ -58,9 +109,11 @@ class MemoNumberSwap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final dy = direction >= 0 ? 0.38 : -0.38;
     return AnimatedSwitcher(
-      duration: MemoMotion.number,
+      duration: reduced ? Duration.zero : MemoMotion.number,
+      reverseDuration: reduced ? Duration.zero : MemoMotion.press,
       switchInCurve: MemoMotion.curve,
       switchOutCurve: Curves.easeIn,
       layoutBuilder: (current, previous) => Stack(
@@ -68,6 +121,7 @@ class MemoNumberSwap extends StatelessWidget {
         children: [...previous, if (current != null) current],
       ),
       transitionBuilder: (child, animation) {
+        if (reduced) return child;
         final isIncoming = child.key == ValueKey(value);
         final beginOffset = Offset(0, isIncoming ? dy : -dy * 0.6);
         final slide = Tween<Offset>(begin: beginOffset, end: Offset.zero)

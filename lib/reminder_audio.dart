@@ -4,6 +4,7 @@ import 'design_tokens.dart';
 import 'app_error.dart';
 import 'reminder.dart';
 import 'speech.dart';
+import 'widgets/memo_motion.dart';
 
 class ReminderAudioPanel extends StatefulWidget {
   final Reminder reminder;
@@ -121,12 +122,40 @@ class _ReminderAudioPanelState extends State<ReminderAudioPanel> {
           // into 2 + 1 on a 400dp screen, leaving 保存音频 alone on its own
           // line — the shape of a layout that never decided which action
           // matters. Auditioning is the reason this panel exists.
-          SizedBox(width: double.infinity, child: FilledButton.icon(
-            key: const ValueKey('preview-reminder-audio'),
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-            onPressed: _busy != null && _busy != 'play' ? null : playing || _busy == 'play' ? _stop : () => _listen(),
-            icon: Icon(playing || _busy == 'play' ? Icons.stop_rounded : Icons.play_arrow_rounded),
-            label: Text(playing ? '停止试听' : _busy == 'play' ? '取消试听' : '试听提醒'))),
+          MemoPressScale(
+            enabled: !(_busy != null && _busy != 'play'),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: (_busy != null && _busy != 'play')
+                    ? null
+                    : LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          context.colors.brand500,
+                          Color.lerp(context.colors.brand500, context.colors.brand700, 0.42)!,
+                        ],
+                      ),
+                color: (_busy != null && _busy != 'play')
+                    ? context.colors.ink.withValues(alpha: 0.12)
+                    : null,
+                borderRadius: BorderRadius.circular(MemoRadius.pill),
+              ),
+              child: SizedBox(width: double.infinity, child: FilledButton.icon(
+                key: const ValueKey('preview-reminder-audio'),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  backgroundColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  foregroundColor: (_busy != null && _busy != 'play')
+                      ? context.colors.muted
+                      : context.colors.onBrand,
+                ),
+                onPressed: _busy != null && _busy != 'play' ? null : playing || _busy == 'play' ? _stop : () => _listen(),
+                icon: Icon(playing || _busy == 'play' ? Icons.stop_rounded : Icons.play_arrow_rounded),
+                label: Text(playing ? '停止试听' : _busy == 'play' ? '取消试听' : '试听提醒'))),
+            ),
+          ),
           // Wrap, not Row: at 320dp with a 1.6x text scale the two labels
           // measure wider than the card, and a Row would simply clip the
           // second one instead of stacking it.

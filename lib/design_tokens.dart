@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 /// Brand ramp, 50 → 900. One hue, ten steps, no ad-hoc purples.
 abstract final class MemoColor {
   static const voiceAuraCyan = Color(0xFF5EEAD4);
+  static const cardDarkRim = Color(0x14FFFFFF); // 8% crisp edge on dark cards
   static const brand50 = Color(0xFFF7F4FF);
   static const brand100 = Color(0xFFF0ECFF); // lavender — tints, chips
   static const brand200 = Color(0xFFDDD2FF); // borders on tinted surfaces
@@ -312,7 +313,9 @@ abstract final class MemoMotion {
   /// A touch longer than the old 110ms, with a deeper 2.8% dip. The scale is
   /// implicit, so it settles the moment the finger lifts; the extra 10ms is
   /// what makes it read as "the surface gave way" instead of a flicker.
+  static const pressFast = Duration(milliseconds: 75);
   static const press = Duration(milliseconds: 120);
+  static const toastOut = Duration(milliseconds: 160);
   static const pressScale = 0.972;
 
   /// First-paint entrance. 320ms was measured against the iOS feel: long

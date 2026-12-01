@@ -5,9 +5,9 @@ import '../design_tokens.dart';
 
 /// Swipe-to-confirm. Replaces the old [Slider] on the reminder detail page.
 ///
-/// Motion: zero-latency finger tracking during drag, a subtle tactile tick when
-/// crossing the 88% commit threshold, and a single-shot elastic snap-back when
-/// released early. Nothing runs on an idle ticker.
+/// Motion: zero-latency finger tracking during drag, progressive directional
+/// chevrons, a subtle tactile tick when crossing the 88% commit threshold, and
+/// a single-shot elastic snap-back when released early. Zero idle tickers.
 class MemoSlideToConfirm extends StatefulWidget {
   final String label;
   final IconData icon;
@@ -61,13 +61,15 @@ class _MemoSlideToConfirmState extends State<MemoSlideToConfirm> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final enabled = widget.enabled && !_busy;
-    final duration = _dragging ? Duration.zero : MemoMotion.base;
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final duration = (_dragging || reduced) ? Duration.zero : MemoMotion.base;
     final curve = _dragging ? Curves.linear : Curves.easeOutBack;
 
     return LayoutBuilder(builder: (context, box) {
       final maxDrag = (box.maxWidth - _height).clamp(1.0, double.infinity);
       final left = _inset + maxDrag * _progress;
       final armed = _dragging && _progress >= _threshold;
+      final labelOpacity = (1 - _progress * 1.8).clamp(0.0, 1.0);
 
       return Semantics(
         button: true,
@@ -122,8 +124,8 @@ class _MemoSlideToConfirmState extends State<MemoSlideToConfirm> {
               borderRadius: BorderRadius.circular(MemoRadius.pill),
               border: Border.all(
                 color: armed
-                    ? c.brand500.withValues(alpha: 0.45)
-                    : c.line.withValues(alpha: enabled ? 0.55 : 0.25),
+                    ? c.brand500.withValues(alpha: 0.55)
+                    : c.line.withValues(alpha: enabled ? 0.65 : 0.25),
                 width: 1,
               ),
             ),
@@ -135,31 +137,68 @@ class _MemoSlideToConfirmState extends State<MemoSlideToConfirm> {
                 width: (left + _thumb + _inset).clamp(_height, box.maxWidth),
                 height: _height,
                 decoration: BoxDecoration(
-                  color: enabled
-                      ? (armed ? c.brand600 : c.brand500)
-                      : c.lineStrong,
+                  gradient: enabled
+                      ? LinearGradient(
+                          colors: [
+                            armed ? c.brand600 : c.brand500,
+                            armed ? c.brand500 : c.brand400,
+                          ],
+                        )
+                      : null,
+                  color: enabled ? null : c.lineStrong,
                   borderRadius: BorderRadius.circular(MemoRadius.pill),
                 ),
               ),
               Center(
                 child: Opacity(
-                  opacity: (1 - _progress * 1.8).clamp(0.0, 1.0),
-                  child: Text(
-                    widget.label,
-                    style: context.text.subtitle.copyWith(
-                      color: enabled ? c.brand700 : c.muted,
-                    ),
+                  opacity: labelOpacity,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(width: 22),
+                      Text(
+                        widget.label,
+                        style: context.text.subtitle.copyWith(
+                          color: enabled ? c.brand700 : c.muted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
+              if (enabled)
+                Positioned(
+                  right: 14,
+                  top: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: (1 - _progress * 1.4).clamp(0.0, 1.0),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: List.generate(3, (i) {
+                          final alpha = (0.30 + i * 0.22 + _progress * 0.35).clamp(0.0, 0.95);
+                          return Align(
+                            widthFactor: 0.58,
+                            child: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: c.brand700.withValues(alpha: alpha),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ),
+                ),
               AnimatedPositioned(
                 duration: duration,
                 curve: curve,
                 left: left.clamp(_inset, _inset + maxDrag),
                 top: _inset,
                 child: AnimatedScale(
-                  scale: _dragging ? 1.04 : 1.0,
-                  duration: MemoMotion.press,
+                  scale: _dragging ? (armed ? 1.06 : 1.04) : 1.0,
+                  duration: reduced ? Duration.zero : MemoMotion.pressFast,
                   curve: MemoMotion.curve,
                   child: Container(
                     width: _thumb,
@@ -167,6 +206,10 @@ class _MemoSlideToConfirmState extends State<MemoSlideToConfirm> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: armed ? c.brand400 : Colors.white,
+                        width: armed ? 1.5 : 0.5,
+                      ),
                       boxShadow: MemoShadow.card,
                     ),
                     child: _busy

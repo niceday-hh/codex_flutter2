@@ -52,8 +52,8 @@ class MemoSheetShell extends StatelessWidget {
               height: 4,
               decoration: BoxDecoration(
                 color: isDark
-                    ? Colors.white.withValues(alpha: 0.22)
-                    : c.lineStrong,
+                    ? c.brand400.withValues(alpha: 0.42)
+                    : c.brand400.withValues(alpha: 0.30),
                 borderRadius: BorderRadius.circular(MemoRadius.pill),
               ),
             ),

@@ -843,7 +843,7 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
   /// The one gradient in the app. Its palette depends on the hour, so opening
   /// the app at 23:00 does not look identical to opening it at 09:00.
   Widget heroCard(Reminder r, DateTime now, int todayLeft) => Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
-    child: Container(decoration: BoxDecoration(
+    child: MemoPressScale(scale: 0.982, child: Container(decoration: BoxDecoration(
       borderRadius: BorderRadius.circular(MemoRadius.xxl),
       boxShadow: MemoShadow.heroFor(context.colors.brand600)),
       child: Material(type: MaterialType.transparency, child: Ink(
@@ -948,7 +948,7 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
                     color: context.colors.onBrand, letterSpacing: .2))),
               ]),
             ])),
-          ])))))));
+          ]))))))));
   Key? settingKey(String title) => title == _settingsTargetTitle ? _settingsTargetKey : null;
   Widget section(String title, String subtitle) =>
     KeyedSubtree(key: settingKey(title), child: MemoSectionHeader(title, trailing: subtitle));
@@ -1026,17 +1026,36 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
     // Unread keeps the amber, but on the clock only. A tinted word is enough
     // signal at this size and costs no extra chip; `amberInk` on light, because
     // the brighter amber only clears 3.1:1 against the page.
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final clockTint = dim ? context.colors.muted
-      : r.unread ? (Theme.of(context).brightness == Brightness.dark ? context.colors.amber : context.colors.amberInk)
+      : r.unread ? (isDark ? context.colors.amber : context.colors.amberInk)
       : context.colors.ink;
-    final row = Material(
-      color: picked ? context.colors.brand50 : Colors.transparent,
-      child: InkWell(
-        onTap: selecting ? () { HapticFeedback.selectionClick(); pick.toggle(r.id); } : () => _openDetail(r),
-        onLongPress: () { HapticFeedback.selectionClick(); pick.toggle(r.id); },
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(selecting ? 16 : 18, 15, 8, 15),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final cardShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(MemoRadius.lg),
+      side: picked
+          ? BorderSide(color: context.colors.brand600, width: 1.5)
+          : BorderSide(color: isDark ? MemoColor.cardDarkRim : context.colors.line, width: 1),
+    );
+    final row = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+      child: MemoPressScale(
+        scale: 0.982,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(MemoRadius.lg),
+            boxShadow: isDark ? null : MemoShadow.card,
+          ),
+          child: Material(
+            color: picked ? context.colors.brand50 : context.colors.surface,
+            shape: cardShape,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: cardShape,
+              onTap: selecting ? () { HapticFeedback.selectionClick(); pick.toggle(r.id); } : () => _openDetail(r),
+              onLongPress: () { HapticFeedback.selectionClick(); pick.toggle(r.id); },
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(selecting ? 14 : 14, 14, 8, 14),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (selecting) Padding(padding: const EdgeInsets.only(right: 12, top: 3),
               child: Icon(picked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
                 color: picked ? context.colors.brand600 : context.colors.outline, size: 22))
@@ -1044,7 +1063,16 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
               child: Container(
                 width: 3.5, height: 34,
                 decoration: BoxDecoration(
-                  color: dim ? context.colors.lineStrong : (r.unread ? context.colors.amber : context.colors.brand500),
+                  gradient: dim
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: r.unread
+                              ? [context.colors.amber, context.colors.amberDeep]
+                              : [context.colors.brand400, context.colors.brand500],
+                        ),
+                  color: dim ? context.colors.lineStrong : null,
                   borderRadius: BorderRadius.circular(MemoRadius.pill),
                 ),
               )),
@@ -1090,12 +1118,8 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
               if (!r.archived && !r.completed) const PopupMenuItem(value: 'archive', child: Text('结束并保留')),
               const PopupMenuItem(value: 'delete', child: Text('删除'))])),
           ]),
-        )));
-    final lined = DecoratedBox(
-      // `line` is tuned for a card border on white (1.09:1) and disappears at
-      // full width; `lineStrong` is the weight a divider needs.
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: context.colors.lineStrong, width: .7))),
-      child: row);
+        ))))));
+    final lined = row;
     // Swipe is disabled while picking: a horizontal drag would otherwise fight
     // the selection gesture and dismiss rows the user meant to tick.
     if (selecting) return lined;
@@ -1105,24 +1129,36 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
       return Dismissible(key: ValueKey('history-${r.id}'),
         direction: DismissDirection.endToStart,
         background: const SizedBox.shrink(),
-        secondaryBackground: Container(alignment: Alignment.centerRight,
-          padding: const EdgeInsets.symmetric(horizontal: 24), color: context.colors.dangerSurface,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.delete_outline_rounded, color: context.colors.danger, size: 20),
-            const SizedBox(width: 6),
-            Text('删除', style: context.text.label.copyWith(color: context.colors.danger)),
-          ])),
+        secondaryBackground: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+          child: Container(alignment: Alignment.centerRight,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            decoration: BoxDecoration(
+              color: context.colors.dangerSurface,
+              borderRadius: BorderRadius.circular(MemoRadius.lg),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.delete_outline_rounded, color: context.colors.danger, size: 20),
+              const SizedBox(width: 6),
+              Text('删除', style: context.text.label.copyWith(color: context.colors.danger)),
+            ]))),
         confirmDismiss: (_) async { await _deleteHistory(r); return false; },
         child: lined);
     }
     return Dismissible(key: ValueKey('task-${r.id}-${r.activeOccurrence}-${r.attempts}'), direction: DismissDirection.endToStart,
       background: const SizedBox.shrink(),
-      secondaryBackground: Container(alignment: Alignment.centerRight,
-        padding: const EdgeInsets.symmetric(horizontal: 24), color: context.colors.brand100,
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.archive_outlined, color: context.colors.brand700, size: 20), const SizedBox(width: 6),
-          Text('保留 / 删除', style: context.text.label.copyWith(color: context.colors.brand700)),
-        ])),
+      secondaryBackground: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
+        child: Container(alignment: Alignment.centerRight,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: context.colors.brand100,
+            borderRadius: BorderRadius.circular(MemoRadius.lg),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.archive_outlined, color: context.colors.brand700, size: 20), const SizedBox(width: 6),
+            Text('保留 / 删除', style: context.text.label.copyWith(color: context.colors.brand700)),
+          ]))),
       confirmDismiss: (_) async {
         await finishTask(r);
         return false;
@@ -1855,7 +1891,8 @@ class ReminderEditor extends StatefulWidget {
 }
 class _ReminderEditorState extends State<ReminderEditor> {
   late final TextEditingController text;
-  bool saving = false, manualTime = false;
+  bool saving = false, manualTime = false, _showArtTune = false;
+  double _artVeil = 0.84;
   DateTime? countdownReference;
   Reminder get r => widget.reminder;
   @override void initState() { super.initState(); text = TextEditingController(text: r.text); countdownReference = widget.voice?.reference; }
@@ -1900,9 +1937,94 @@ class _ReminderEditorState extends State<ReminderEditor> {
       });
     }
   }
-  @override Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(r.id == 0 ? '新建提醒' : '编辑提醒'), actions: [TextButton(onPressed: saving ? null : save, child: const Text('保存'))]),
-    body: ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), children: [
+  Widget _editorCharacterBackdrop(CharacterArt art) => Positioned.fill(
+    child: IgnorePointer(
+      child: ExcludeSemantics(
+        child: RepaintBoundary(
+          child: LayoutBuilder(builder: (context, box) {
+            final size = box.biggest;
+            final canvasColor = context.colors.canvas;
+            final veil = _artVeil.clamp(0.68, 0.96);
+            return Stack(clipBehavior: Clip.hardEdge, children: [
+              Positioned.fromRect(
+                rect: art.placement(size),
+                child: Image(
+                  image: CharacterImageCache.instance.provider(art),
+                  width: double.infinity,
+                  height: double.infinity,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.topRight,
+                  filterQuality: FilterQuality.low,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.28, 0.62, 1.0],
+                      colors: [
+                        canvasColor.withValues(alpha: (veil - 0.36).clamp(0.28, 0.90)),
+                        canvasColor.withValues(alpha: (veil - 0.10).clamp(0.55, 0.96)),
+                        canvasColor.withValues(alpha: veil),
+                        canvasColor,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ]);
+          }),
+        ),
+      ),
+    ),
+  );
+
+  @override Widget build(BuildContext context) {
+    final speaker = reminderArtSpeaker(r, widget.store.defaults);
+    return FutureBuilder<CharacterArtCatalog>(
+      future: speaker == null ? null : CharacterArtCatalog.load(),
+      initialData: CharacterArtCatalog.cached,
+      builder: (context, snapshot) {
+        final art = speaker == null ? null : snapshot.data?.entries[speaker];
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(r.id == 0 ? '新建提醒' : '编辑提醒'),
+            actions: [
+              if (art != null)
+                IconButton(
+                  tooltip: '调节背景浓度',
+                  onPressed: () => setState(() => _showArtTune = !_showArtTune),
+                  icon: Icon(_showArtTune ? Icons.tune_rounded : Icons.opacity_rounded, size: 20),
+                ),
+              TextButton(onPressed: saving ? null : save, child: const Text('保存')),
+            ],
+          ),
+          body: Stack(children: [
+            if (art != null) _editorCharacterBackdrop(art),
+            ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), children: [
+              if (art != null && _showArtTune) ...[
+                MemoCard(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(Icons.opacity_rounded, size: 16, color: context.colors.brand500),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('背景遮罩浓度', style: context.text.label)),
+                      Text('${(_artVeil * 100).round()}%', style: context.text.caption.copyWith(fontFeatures: MemoText.tabular)),
+                    ]),
+                    Slider(
+                      min: 0.68,
+                      max: 0.96,
+                      value: _artVeil,
+                      onChanged: (v) => setState(() => _artVeil = v),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 14),
+              ],
       if (widget.voice != null) ...[
         MemoCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(!r.dateConfirmed ? '日期无效，请手动选择日期' : !r.timeConfirmed ? '请手动选择有效时间' : r.repeat == 'none' && !r.date.isAfter(DateTime.now()) ? '目标时间已过期，请修改或明确重新计时' : '请确认识别出的时间和内容', style:  TextStyle(color: context.colors.danger)),
@@ -1980,8 +2102,12 @@ class _ReminderEditorState extends State<ReminderEditor> {
       ])), const SizedBox(height: 24),
       FilledButton(onPressed: saving ? null : save, child: Text(saving ? '正在保存…' : '保存提醒')),
       const SizedBox(height: 14),  Text('到达次数上限后仍保留未读状态。编辑会重新安排这条提醒。', textAlign: TextAlign.center, style: context.text.caption),
-    ]),
-  );
+            ]),
+          ]),
+        );
+      },
+    );
+  }
 }
 
 

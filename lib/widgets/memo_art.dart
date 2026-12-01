@@ -89,6 +89,26 @@ class _EmptyArtPainter extends CustomPainter {
       case MemoEmptyKind.search:
         _drawMagnifier(canvas, badgeCenter, r);
     }
+
+    // Minimalist neo-anime 4-point starlight sparkles (pure vector, zero bitmap)
+    _drawSparkle(canvas, Offset(w * .20, h * .28), w * .048, c.brand400);
+    _drawSparkle(canvas, Offset(w * .82, h * .66), w * .034, MemoColor.voiceAuraCyan);
+    canvas.drawCircle(
+      Offset(w * .26, h * .72),
+      w * .016,
+      Paint()..color = c.brand200,
+    );
+  }
+
+  void _drawSparkle(Canvas canvas, Offset center, double r, Color color) {
+    final path = Path()
+      ..moveTo(center.dx, center.dy - r)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx + r, center.dy)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx, center.dy + r)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx - r, center.dy)
+      ..quadraticBezierTo(center.dx, center.dy, center.dx, center.dy - r)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
   }
 
   void _drawBell(Canvas canvas, Offset bell, double r) {

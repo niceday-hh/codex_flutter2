@@ -51,6 +51,7 @@ class CharacterArtCatalog {
   CharacterArtCatalog(this.entries);
   static Future<CharacterArtCatalog>? _loading;
   static CharacterArtCatalog? _cached;
+  static CharacterArtCatalog? get cached => _cached;
   static Future<CharacterArtCatalog> load() => _loading ??= Future.wait([
       rootBundle.loadString('assets/character_art/art_catalog.json'),
       rootBundle.loadString('assets/character_art/art_styles.json').catchError((Object _) => '{}'),
