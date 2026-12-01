@@ -697,39 +697,134 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
     } finally { _taskLibraryOpen = false; }
     if (mounted) await reload();
   }
+  Widget _voiceOverlayBanner(BuildContext context) {
+    final show = voice.active && voice.pending == null && tab != 2;
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final c = context.colors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Positioned(
+      top: 8,
+      left: 16,
+      right: 16,
+      child: RepaintBoundary(
+        child: AnimatedSwitcher(
+          duration: reduced ? Duration.zero : MemoMotion.base,
+          reverseDuration: reduced ? Duration.zero : MemoMotion.fast,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            if (reduced) return child;
+            final slide = Tween<Offset>(
+              begin: const Offset(0, -1.15),
+              end: Offset.zero,
+            ).animate(animation);
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(position: slide, child: child),
+            );
+          },
+          child: !show
+              ? const SizedBox.shrink(key: ValueKey('voice-overlay-empty'))
+              : Dismissible(
+                  key: const ValueKey('voice-overlay-card'),
+                  direction: DismissDirection.up,
+                  onDismissed: (_) => voice.cancel(),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(MemoRadius.xl),
+                      boxShadow: MemoShadow.float,
+                    ),
+                    child: Material(
+                      color: isDark ? c.surfaceAlt : c.surface,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(MemoRadius.xl),
+                        side: BorderSide(
+                          color: isDark ? MemoColor.cardDarkRim : c.brand200,
+                          width: 1,
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                        child: Row(children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: c.brand100,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.mic_none_rounded, color: c.brand700, size: 18),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              voice.message,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.text.label.copyWith(color: c.ink),
+                            ),
+                          ),
+                          if (voice.phase == VoicePhase.commands) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: c.brand100,
+                                borderRadius: BorderRadius.circular(MemoRadius.pill),
+                              ),
+                              child: ValueListenableBuilder<int>(
+                                valueListenable: voice.countdown,
+                                builder: (_, seconds, __) => Text(
+                                  '剩余 $seconds 秒',
+                                  style: context.text.caption.copyWith(
+                                    color: c.brand700,
+                                    fontWeight: FontWeight.w500,
+                                    fontFeatures: MemoText.tabular,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          IconButton(
+                            tooltip: '停止预听',
+                            onPressed: voice.cancel,
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.close_rounded, size: 19, color: c.muted),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
   @override Widget build(BuildContext context) => Scaffold(
     body: MemoGlow(child: SafeArea(child: Column(children: [
       if (_selecting) _selectionBar(),
-      if (voice.active && voice.pending == null && tab != 2) Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        child: Material(color: context.colors.brand100, borderRadius: BorderRadius.circular(MemoRadius.lg),
-          clipBehavior: Clip.antiAlias,
-          child: ListTile(dense: true,
-            leading:  Icon(Icons.mic_none_rounded, color: context.colors.brand700, size: 20),
-            title: Text(voice.message, style: context.text.label.copyWith(color: context.colors.brand800)),
-            subtitle: voice.phase == VoicePhase.commands
-              ? ValueListenableBuilder<int>(valueListenable: voice.countdown,
-                  builder: (_, seconds, __) => Text('剩余 $seconds 秒', style: context.text.caption))
-              : null,
-            trailing: IconButton(tooltip: '停止预听', onPressed: voice.cancel,
-              icon: const Icon(Icons.close_rounded, size: 20))))),
-      Expanded(child: loading ? const Center(child: CircularProgressIndicator())
-      : error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(error!), TextButton(onPressed: reload, child: const Text('重新加载'))]))
-      // A 16px lift on the incoming page, not a cross-fade. An `Opacity` below
-      // 1 rasterises the whole page into an offscreen buffer every frame; a
-      // transform over children that are already `RepaintBoundary` only
-      // recomposites their layers. The switch therefore costs one layer move
-      // (200ms) and repaints nothing inside the lists.
-      //
-      // Each tab keeps its own layer too: a banner or a snackbar appearing over
-      // the list no longer repaints the calendar sitting behind it.
-      : SlideTransition(position: _tabShift, child: IndexedStack(index: tab, children: [
-        RepaintBoundary(child: homePage()),
-        RepaintBoundary(child: calendarPage()),
-        TickerMode(enabled: tab == 2, child: RepaintBoundary(child: VoicePage(flow: voice))),
-        RepaintBoundary(child: settingsPage()),
-      ]))),
+      Expanded(child: Stack(children: [
+        loading ? const Center(child: CircularProgressIndicator())
+        : error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(error!), TextButton(onPressed: reload, child: const Text('重新加载'))]))
+        // A 16px lift on the incoming page, not a cross-fade. An `Opacity` below
+        // 1 rasterises the whole page into an offscreen buffer every frame; a
+        // transform over children that are already `RepaintBoundary` only
+        // recomposites their layers. The switch therefore costs one layer move
+        // (200ms) and repaints nothing inside the lists.
+        //
+        // Each tab keeps its own layer too: a banner or a snackbar appearing over
+        // the list no longer repaints the calendar sitting behind it.
+        : SlideTransition(position: _tabShift, child: IndexedStack(index: tab, children: [
+          RepaintBoundary(child: homePage()),
+          RepaintBoundary(child: calendarPage()),
+          TickerMode(enabled: tab == 2, child: RepaintBoundary(child: VoicePage(flow: voice))),
+          RepaintBoundary(child: settingsPage()),
+        ])),
+        _voiceOverlayBanner(context),
+      ])),
     ]))),
 
     // The bar is not built while batch mode is on: the selection actions live
