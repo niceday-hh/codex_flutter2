@@ -14,6 +14,17 @@ import 'package:flutter/material.dart';
 abstract final class MemoColor {
   static const voiceAuraCyan = Color(0xFF5EEAD4);
   static const cardDarkRim = Color(0x14FFFFFF); // 8% crisp edge on dark cards
+  /// 360° circular rainbow audio spectrum stops (dark luminous / light vivid).
+  static const spectrumGold = Color(0xFFFFDE7A);
+  static const spectrumPeach = Color(0xFFFF9B8C);
+  static const spectrumPink = Color(0xFFFF86C8);
+  static const spectrumViolet = Color(0xFFB394FF);
+  static const spectrumCyan = Color(0xFF68F0E8);
+  static const spectrumGoldLight = Color(0xFFEDA31F);
+  static const spectrumPeachLight = Color(0xFFF06A6A);
+  static const spectrumPinkLight = Color(0xFFE5539D);
+  static const spectrumVioletLight = Color(0xFF7B57F5);
+  static const spectrumCyanLight = Color(0xFF14A8B8);
   static const brand50 = Color(0xFFF7F4FF);
   static const brand100 = Color(0xFFF0ECFF); // lavender — tints, chips
   static const brand200 = Color(0xFFDDD2FF); // borders on tinted surfaces

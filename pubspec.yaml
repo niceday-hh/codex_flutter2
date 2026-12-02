@@ -1,7 +1,7 @@
 name: timed_memo
 description: Private, offline voice reminders for Android.
 publish_to: none
-version: 1.0.0-gemini.6+49
+version: 1.0.0-gemini.7+50
 environment:
   sdk: '>=3.9.0 <4.0.0'
 dependencies:

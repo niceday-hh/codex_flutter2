@@ -445,8 +445,8 @@ public final class MainActivity extends FlutterActivity {
         final long generation=++recordingGeneration;
         audioThread = new Thread(() -> {
             try (FileOutputStream out = output) {
-                short[] samples = new short[1600];
-                byte[] bytes = new byte[3200];
+                short[] samples = new short[512];
+                byte[] bytes = new byte[1024];
                 int total = 0; long lastLevel=0;
                 while (recording && total < 16000 * 45) {
                     int count = source.read(samples, 0, samples.length);
@@ -464,12 +464,14 @@ public final class MainActivity extends FlutterActivity {
                         });
                     }
                     long now=SystemClock.elapsedRealtime();
-                    if(count>0 && now-lastLevel>=100) {
+                    if(count>0 && now-lastLevel>=33) {
                         lastLevel=now; final double dbfs=AudioLevel.dbfs(squares,count), peakLevel=peak/32768.0;
+                        final java.util.List<Double> bands=AudioLevel.spectrumBands(samples,count,20);
                         runOnUiThread(() -> {
                             if(recording && source==recorder && generation==recordingGeneration && levelSink!=null) {
                                 java.util.Map<String,Object> frame=new java.util.HashMap<>();
-                                frame.put("dbfs",dbfs); frame.put("peak",peakLevel); levelSink.success(frame);
+                                frame.put("dbfs",dbfs); frame.put("peak",peakLevel); frame.put("bands",bands);
+                                levelSink.success(frame);
                             }
                         });
                     }

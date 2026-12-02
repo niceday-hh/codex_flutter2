@@ -74,59 +74,55 @@ class _VoicePageState extends State<VoicePage> {
         textAlign: TextAlign.center,
         style: context.text.caption.copyWith(color: c.muted),
       ),
-      const SizedBox(height: 18),
-      Center(
-        child: SizedBox(
-          width: 156,
-          height: 156,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.center,
-            children: [
-              // Static ambient glow behind the mic trigger (Clip.none avoids pushing fold).
-              Positioned(
-                left: -30,
-                right: -30,
-                top: -30,
-                bottom: -30,
-                child: IgnorePointer(
-                  child: RepaintBoundary(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            c.brand500.withValues(alpha: dark ? (flow.capturing ? 0.34 : 0.22) : (flow.capturing ? 0.20 : 0.12)),
-                            auraTint.withValues(alpha: dark ? (flow.capturing ? 0.14 : 0.08) : 0.04),
-                            Colors.transparent,
-                          ],
-                          stops: const [0.25, 0.62, 1.0],
-                        ),
+      const SizedBox(height: 16),
+      Builder(builder: (context) {
+        final compact = MediaQuery.sizeOf(context).height < 640;
+        final stageSize = compact ? 196.0 : 252.0;
+        final discSize = compact ? 128.0 : 146.0;
+        final micDisc = Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox(
+              width: stageSize,
+              height: stageSize,
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(
+                        colors: [
+                          c.brand500.withValues(alpha: dark ? (flow.capturing ? 0.30 : 0.20) : (flow.capturing ? 0.16 : 0.10)),
+                          auraTint.withValues(alpha: dark ? (flow.capturing ? 0.14 : 0.06) : 0.04),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.30, 0.65, 1.0],
                       ),
                     ),
                   ),
                 ),
               ),
-              AnimatedContainer(
-                duration: MemoMotion.base,
-                curve: MemoMotion.curve,
-                width: flow.capturing ? 178 : 168,
-                height: flow.capturing ? 178 : 168,
+            ),
+            if (!flow.capturing)
+              Container(
+                width: discSize + 18,
+                height: discSize + 18,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: (flow.capturing ? auraTint : c.brand400)
-                        .withValues(alpha: dark ? (flow.capturing ? 0.36 : 0.18) : (flow.capturing ? 0.28 : 0.16)),
+                    color: c.brand400.withValues(alpha: dark ? 0.22 : 0.18),
                     width: 1.2,
                   ),
                 ),
               ),
-              Semantics(
-                button: true,
-                label: flow.phase == VoicePhase.recording ? '停止录音并识别' : '开始录音',
+            Semantics(
+              button: true,
+              label: flow.phase == VoicePhase.recording ? '停止录音并识别' : '开始录音',
+              child: MemoPressScale(
+                scale: 0.965,
                 child: Container(
-                  width: 150,
-                  height: 150,
+                  width: discSize,
+                  height: discSize,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
@@ -141,19 +137,17 @@ class _VoicePageState extends State<VoicePage> {
                   child: Material(
                     type: MaterialType.transparency,
                     child: Ink(
-                      width: 150,
-                      height: 150,
+                      width: discSize,
+                      height: discSize,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: dark
-                              ? [c.brand400, c.brand600]
-                              : [c.brand400, c.brand600],
+                          colors: [c.brand400, c.brand600],
                         ),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: dark ? 0.24 : 0.30),
+                          color: Colors.white.withValues(alpha: dark ? 0.26 : 0.34),
                           width: 1.5,
                         ),
                       ),
@@ -172,14 +166,14 @@ class _VoicePageState extends State<VoicePage> {
                         child: Center(
                           child: flow.busy
                               ? const SizedBox(
-                                  width: 48,
-                                  height: 48,
+                                  width: 44,
+                                  height: 44,
                                   child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3),
                                 )
                               : Icon(
                                   flow.phase == VoicePhase.recording ? Icons.stop_rounded : Icons.mic_rounded,
                                   color: Colors.white,
-                                  size: 54,
+                                  size: compact ? 46 : 52,
                                 ),
                         ),
                       ),
@@ -187,15 +181,41 @@ class _VoicePageState extends State<VoicePage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
+            ),
+          ],
+        );
+
+        return Center(
+          child: flow.capturing
+              ? RecordingWaveform(
+                  meter: flow.meter,
+                  size: stageSize,
+                  innerRadius: discSize / 2 + 5,
+                  child: micDisc,
+                )
+              : SizedBox(
+                  width: stageSize,
+                  height: stageSize,
+                  child: micDisc,
+                ),
+        );
+      }),
+      const SizedBox(height: 10),
       Text(flow.message.isEmpty ? '点击开始说话' : flow.message, textAlign: TextAlign.center, style: context.text.headline),
       if (flow.capturing) ...[
-        RecordingWaveform(meter: flow.meter),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
+        AnimatedBuilder(
+          animation: flow.meter,
+          builder: (_, child) => Text(
+            flow.meter.description,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: flow.meter.active && flow.meter.peak >= 0.97 ? c.danger : c.muted,
+              fontSize: 12,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
         Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

@@ -3,10 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'design_tokens.dart';
 
-/// A bounded RMS-amplitude history, updated by the existing PCM recorder at 10 Hz.
+/// A bounded RMS-amplitude + real multi-band FFT spectrum meter, updated by the
+/// native PCM recorder at ~30 Hz (and compatible with legacy 10 Hz dbfs/peak events).
 class RecordingMeter extends ChangeNotifier {
+  static const int bandCount = 20;
   final List<double> levels = List.filled(33, 0);
-  bool active = false;
+  final List<double> bands = List.filled(bandCount, 0);
+  bool active = false, hasRealBands = false;
   double level = 0, dbfs = -90, peak = 0, transient = 0;
   int pulseStep = 0;
 
@@ -24,6 +27,8 @@ class RecordingMeter extends ChangeNotifier {
 
   void _clear() {
     levels.fillRange(0, levels.length, 0);
+    bands.fillRange(0, bands.length, 0);
+    hasRealBands = false;
     level = 0;
     dbfs = -90;
     peak = 0;
@@ -37,18 +42,30 @@ class RecordingMeter extends ChangeNotifier {
     if (rms is! num || top is! num || !rms.isFinite || !top.isFinite) return;
     dbfs = rms.toDouble().clamp(-90.0, 0.0).toDouble();
     peak = top.toDouble().clamp(0.0, 1.0).toDouble();
-    // Expand human speech range (-54..-6 dBFS) with a gentle power curve so
-    // normal speaking voices produce vivid, expressive bar motion while
-    // preserving exact 0 at silence (-90 dBFS) and strict monotonicity.
     final linear = ((dbfs + 54) / 48).clamp(0.0, 1.0);
     final target = linear <= 0 ? 0.0 : math.pow(linear, 0.72).toDouble();
     final delta = (target - level).clamp(0.0, 1.0);
-    transient = math.max(delta * 1.45, transient * 0.52).clamp(0.0, 1.0);
-    level = target > level ? 0.78 * target + 0.22 * level : 0.40 * target + 0.60 * level;
+    transient = math.max(delta * 1.45, transient * 0.55).clamp(0.0, 1.0);
+    level = target > level ? 0.80 * target + 0.20 * level : 0.42 * target + 0.58 * level;
     for (var i = 0; i < levels.length - 1; i++) {
       levels[i] = levels[i + 1];
     }
     levels[levels.length - 1] = level;
+
+    final rawBands = event['bands'];
+    if (rawBands is List && rawBands.isNotEmpty) {
+      hasRealBands = true;
+      for (var i = 0; i < bandCount; i++) {
+        final srcIdx = (i * rawBands.length / bandCount).floor().clamp(0, rawBands.length - 1);
+        final v = rawBands[srcIdx];
+        final raw = v is num && v.isFinite ? v.toDouble().clamp(0.0, 1.0) : 0.0;
+        // Fast attack, smooth musical decay per frequency band.
+        bands[i] = raw > bands[i] ? 0.82 * raw + 0.18 * bands[i] : 0.45 * raw + 0.55 * bands[i];
+      }
+    } else {
+      hasRealBands = false;
+    }
+
     pulseStep++;
     notifyListeners();
   }
@@ -64,9 +81,25 @@ class RecordingMeter extends ChangeNotifier {
                   : '收音适中';
 }
 
+/// 360° radial rainbow circular audio spectrum visualizer.
+///
+/// When [child] is provided (e.g. the central circular microphone button on
+/// VoicePage), renders a full uncramped circular spectrum ring radiating outward
+/// around [child]. When [child] is null (standalone usage/tests), renders the
+/// spectrum ring with the live volume status caption underneath.
 class RecordingWaveform extends StatefulWidget {
   final RecordingMeter meter;
-  const RecordingWaveform({super.key, required this.meter});
+  final Widget? child;
+  final double size;
+  final double innerRadius;
+
+  const RecordingWaveform({
+    super.key,
+    required this.meter,
+    this.child,
+    this.size = 248,
+    this.innerRadius = 77,
+  });
 
   @override
   State<RecordingWaveform> createState() => _RecordingWaveformState();
@@ -74,19 +107,17 @@ class RecordingWaveform extends StatefulWidget {
 
 class _RecordingWaveformState extends State<RecordingWaveform>
     with SingleTickerProviderStateMixin {
-  static const _barCount = 33;
+  static const _barCount = 80;
   late final AnimationController _stepAnim;
   final List<double> _fromBars = List.filled(_barCount, 0);
   final List<double> _targetBars = List.filled(_barCount, 0);
-  final List<double> _peakCaps = List.filled(_barCount, 0);
-  final List<int> _peakHold = List.filled(_barCount, 0);
 
   @override
   void initState() {
     super.initState();
     _stepAnim = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 115),
+      duration: const Duration(milliseconds: 52),
     );
     widget.meter.addListener(_onMeter);
   }
@@ -113,47 +144,42 @@ class _RecordingWaveformState extends State<RecordingWaveform>
       _stepAnim.stop();
       _fromBars.fillRange(0, _barCount, 0);
       _targetBars.fillRange(0, _barCount, 0);
-      _peakCaps.fillRange(0, _barCount, 0);
-      _peakHold.fillRange(0, _barCount, 0);
       if (mounted) setState(() {});
       return;
     }
 
     final t = Curves.easeOutCubic.transform(_stepAnim.value);
-    final half = (_barCount - 1) / 2.0;
-    final phase = m.pulseStep * 0.68;
+    final half = _barCount ~/ 2;
+    final phase = m.pulseStep * 0.45;
 
     for (var i = 0; i < _barCount; i++) {
-      // Snapshot current interpolated height as new start for seamless 60fps bridging.
       _fromBars[i] = _fromBars[i] + (_targetBars[i] - _fromBars[i]) * t;
 
-      final dist = (i - half).abs();
-      final normDist = dist / half; // 0 at center, 1 at outer edges
-      final histIdx = (m.levels.length - 1 - (dist * 0.75).round())
-          .clamp(0, m.levels.length - 1);
-      final bandBase = 0.62 * m.level + 0.38 * m.levels[histIdx];
-      // Multi-harmonic center-symmetric modulation for organic music-equalizer bounce.
-      final harmonic = 0.72 +
-          0.22 * math.sin(phase + dist * 0.92) +
-          0.16 * math.cos(phase * 1.45 - dist * 1.55);
-      final burst = m.transient * (1.0 - normDist * 0.55) * 0.38;
-      final centerBias = 0.42 + 0.58 * math.cos(normDist * math.pi * 0.5);
-      final target = ((bandBase * harmonic + burst) * (0.48 + 0.52 * centerBias))
-          .clamp(0.0, 1.0);
-      _targetBars[i] = target;
+      // Mirror spectrum cleanly left/right around the vertical axis (top = low/mid punch,
+      // sides = mid/vocal richness, bottom = shimmering highs) just like circular music visualizers.
+      final mirrorIdx = i < half ? i : (_barCount - 1 - i);
+      final bandPos = (mirrorIdx / (half - 1)) * (RecordingMeter.bandCount - 1);
+      final b0 = bandPos.floor().clamp(0, RecordingMeter.bandCount - 1);
+      final b1 = (b0 + 1).clamp(0, RecordingMeter.bandCount - 1);
+      final frac = bandPos - b0;
 
-      // Floating music-player peak cap: snaps up immediately, holds briefly, then drifts down.
-      if (target >= _peakCaps[i]) {
-        _peakCaps[i] = target;
-        _peakHold[i] = 2;
-      } else if (_peakHold[i] > 0) {
-        _peakHold[i]--;
+      final double energy;
+      if (m.hasRealBands) {
+        final interpolated = m.bands[b0] * (1 - frac) + m.bands[b1] * frac;
+        // Blend real FFT band energy with a gentle micro-ripple so adjacent bars look crisp and organic.
+        final ripple = 0.88 + 0.12 * math.sin(phase + mirrorIdx * 0.65);
+        energy = (interpolated * ripple + m.transient * 0.18).clamp(0.0, 1.0);
       } else {
-        _peakCaps[i] = math.max(target, _peakCaps[i] - 0.085);
+        final wave = 0.62 +
+            0.24 * math.sin(phase + mirrorIdx * 0.52) +
+            0.16 * math.cos(phase * 1.35 - mirrorIdx * 0.88);
+        energy = (m.level * wave + m.transient * 0.22).clamp(0.0, 1.0);
       }
+      _targetBars[i] = energy;
     }
 
-    // One-shot forward tween (never loops): bridges 10Hz samples smoothly at 60fps.
+    // One-shot forward tween (never loops): bridges 30Hz native FFT frames smoothly at 60fps.
+    _stepAnim.duration = Duration(milliseconds: m.hasRealBands ? 48 : 110);
     _stepAnim.forward(from: 0);
   }
 
@@ -161,189 +187,179 @@ class _RecordingWaveformState extends State<RecordingWaveform>
   Widget build(BuildContext context) {
     final c = context.colors;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final auraPrimary = dark ? MemoColor.voiceAuraCyan : c.brand400;
-    final auraSecondary = c.brand500;
-
-    return Column(children: [
-      const SizedBox(height: 6),
-      Container(
-        height: 60,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          color: dark
-              ? c.surfaceAlt.withValues(alpha: 0.72)
-              : c.brand50.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(MemoRadius.xl),
-          border: Border.all(
-            color: dark
-                ? MemoColor.cardDarkRim
-                : c.line.withValues(alpha: 0.8),
-            width: 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Static ambient aura inside RepaintBoundary: zero ticker, zero blur cost.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(-0.28, 0),
-                        radius: 1.05,
-                        colors: [
-                          auraPrimary.withValues(alpha: dark ? 0.18 : 0.10),
-                          auraSecondary.withValues(alpha: dark ? 0.14 : 0.06),
-                          Colors.transparent,
-                        ],
-                        stops: const [0.0, 0.52, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: RepaintBoundary(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(0.36, 0),
-                        radius: 0.95,
-                        colors: [
-                          auraSecondary.withValues(alpha: dark ? 0.22 : 0.10),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            RepaintBoundary(
-              child: SizedBox(
-                height: 54,
-                width: double.infinity,
+    final ring = SizedBox(
+      width: widget.size,
+      height: widget.size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: RepaintBoundary(
                 child: CustomPaint(
                   painter: RecordingWavePainter(
                     widget.meter,
                     c.brand500,
-                    lowColor: dark ? MemoColor.voiceAuraCyan : c.brand200,
                     peakColor: c.danger,
                     dark: dark,
+                    innerRadius: widget.innerRadius,
                     stepAnim: _stepAnim,
                     fromBars: _fromBars,
                     targetBars: _targetBars,
-                    peakCaps: _peakCaps,
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          if (widget.child != null) widget.child!,
+        ],
       ),
-      const SizedBox(height: 6),
-      AnimatedBuilder(
-        animation: widget.meter,
-        builder: (_, child) => Text(
-          widget.meter.description,
-          style: TextStyle(
-            color: widget.meter.active && widget.meter.peak >= 0.97 ? c.danger : c.muted,
-            fontSize: 12,
+    );
+
+    if (widget.child != null) return ring;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ring,
+        const SizedBox(height: 6),
+        AnimatedBuilder(
+          animation: widget.meter,
+          builder: (_, child) => Text(
+            widget.meter.description,
+            style: TextStyle(
+              color: widget.meter.active && widget.meter.peak >= 0.97 ? c.danger : c.muted,
+              fontSize: 12,
+            ),
           ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
 class RecordingWavePainter extends CustomPainter {
   final RecordingMeter meter;
   final Color color;
-  final Color? lowColor;
   final Color? peakColor;
   final bool dark;
+  final double innerRadius;
   final Animation<double>? stepAnim;
   final List<double>? fromBars;
   final List<double>? targetBars;
-  final List<double>? peakCaps;
 
   RecordingWavePainter(
     this.meter,
     this.color, {
-    this.lowColor,
     this.peakColor,
     this.dark = false,
+    this.innerRadius = 77,
     this.stepAnim,
     this.fromBars,
     this.targetBars,
-    this.peakCaps,
   }) : super(repaint: stepAnim != null ? Listenable.merge([meter, stepAnim]) : meter);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final count = meter.levels.length;
-    final half = (count - 1) / 2.0;
-    final step = ((size.width - 24) / count).clamp(0.0, 8.2);
-    final edgeTone = lowColor ?? color.withValues(alpha: 0.45);
-    final clipping = meter.active && meter.peak >= 0.97;
-    final corePaint = Paint()..strokeCap = StrokeCap.round;
-    final glowPaint = Paint()..strokeCap = StrokeCap.round;
-    final capPaint = Paint();
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerLimit = math.min(size.width, size.height) / 2 - 4.0;
+    final baseR = math.min(innerRadius, outerLimit - 14.0).clamp(24.0, outerLimit - 8.0);
+    final maxBarLen = (outerLimit - baseR).clamp(10.0, 56.0);
+    final count = targetBars?.length ?? 80;
     final t = stepAnim == null ? 1.0 : Curves.easeOutCubic.transform(stepAnim!.value);
-    final midY = size.height / 2;
-    final maxHalfHeight = midY - 4.5;
+    final clipping = meter.active && meter.peak >= 0.97;
+
+    final sweepColors = dark
+        ? const <Color>[
+            MemoColor.spectrumGold,
+            MemoColor.spectrumPeach,
+            MemoColor.spectrumPink,
+            MemoColor.spectrumViolet,
+            MemoColor.spectrumCyan,
+            MemoColor.spectrumViolet,
+            MemoColor.spectrumPink,
+            MemoColor.spectrumGold,
+          ]
+        : const <Color>[
+            MemoColor.spectrumGoldLight,
+            MemoColor.spectrumPeachLight,
+            MemoColor.spectrumPinkLight,
+            MemoColor.spectrumVioletLight,
+            MemoColor.spectrumCyanLight,
+            MemoColor.spectrumVioletLight,
+            MemoColor.spectrumPinkLight,
+            MemoColor.spectrumGoldLight,
+          ];
+
+    final rect = Rect.fromCircle(center: center, radius: outerLimit);
+    final sweepShader = SweepGradient(
+      startAngle: -math.pi / 2,
+      endAngle: math.pi * 1.5,
+      colors: sweepColors,
+    ).createShader(rect);
+
+    final glowPaint = Paint()
+      ..shader = sweepShader
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final barPaint = Paint()
+      ..shader = sweepShader
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final corePaint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final clipPaint = Paint()
+      ..color = peakColor ?? color
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
 
     for (var i = 0; i < count; i++) {
-      final normPos = i / (count - 1);
-      final normDist = (i - half).abs() / half;
-      final envelope = 0.34 + 0.66 * math.cos(normDist * math.pi * 0.5);
+      final angle = -math.pi / 2 + (2 * math.pi * i / count);
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
 
       final double amp;
       if (fromBars != null && targetBars != null && meter.active) {
         amp = (fromBars![i] + (targetBars![i] - fromBars![i]) * t).clamp(0.0, 1.0);
       } else {
-        amp = meter.levels[i];
+        amp = meter.active ? meter.level : 0.0;
       }
 
-      final x = size.width / 2 + (i - half) * step;
-      final height = (2.4 + amp * (maxHalfHeight - 2.4)).clamp(2.0, maxHalfHeight);
+      // Resting baseline ticks around the circle + expressive outward surge when speaking.
+      final minLen = meter.active ? 5.5 : 3.5;
+      final barLen = minLen + amp * (maxBarLen - minLen);
+      final p0 = Offset(center.dx + cosA * baseR, center.dy + sinA * baseR);
+      final p1 = Offset(center.dx + cosA * (baseR + barLen), center.dy + sinA * (baseR + barLen));
 
-      final baseTone = dark
-          ? Color.lerp(edgeTone, color, normPos)!
-          : Color.lerp(edgeTone, color, (0.30 + 0.70 * amp).clamp(0.0, 1.0))!;
-      final barColor = clipping && amp > 0.72 && peakColor != null
-          ? Color.lerp(baseTone, peakColor, ((amp - 0.72) / 0.28).clamp(0.0, 1.0))!
-          : baseTone;
-
-      final alpha = meter.active
-          ? (0.36 + 0.64 * envelope * (0.45 + 0.55 * amp)).clamp(0.0, 1.0)
-          : 0.26 * envelope;
-
-      // Cheap luminous outer halo stroke in dark mode (zero blur filter cost).
-      if (dark && meter.active && amp > 0.08) {
+      // Layer 1: soft luminous colored outer glow (zero BackdropFilter cost).
+      if (meter.active && amp > 0.06) {
         glowPaint
-          ..color = barColor.withValues(alpha: (alpha * 0.24).clamp(0.0, 0.28))
-          ..strokeWidth = 7.2 + amp * 1.6;
-        canvas.drawLine(Offset(x, midY - height), Offset(x, midY + height), glowPaint);
+          ..strokeWidth = (dark ? 6.2 : 5.0) + amp * 1.6
+          ..color = Colors.white.withValues(alpha: dark ? 0.28 : 0.20);
+        canvas.drawLine(p0, p1, glowPaint);
       }
 
-      corePaint
-        ..color = barColor.withValues(alpha: alpha)
-        ..strokeWidth = 3.0 + amp * 0.9;
-      canvas.drawLine(Offset(x, midY - height), Offset(x, midY + height), corePaint);
+      // Layer 2: crisp rainbow spectrum ray.
+      if (clipping && amp > 0.78 && peakColor != null) {
+        clipPaint.strokeWidth = 2.6 + amp * 0.6;
+        canvas.drawLine(p0, p1, clipPaint);
+      } else {
+        barPaint.strokeWidth = 2.5 + amp * 0.65;
+        canvas.drawLine(p0, p1, barPaint);
+      }
 
-      // Floating music-player peak caps above and below active bars.
-      if (meter.active && peakCaps != null && peakCaps![i] > amp + 0.06 && peakCaps![i] > 0.14) {
-        final capH = (2.4 + peakCaps![i] * (maxHalfHeight - 2.4)).clamp(3.0, maxHalfHeight);
-        capPaint.color = (dark ? MemoColor.voiceAuraCyan : barColor)
-            .withValues(alpha: (0.45 + 0.45 * envelope).clamp(0.0, 0.92));
-        canvas.drawCircle(Offset(x, midY - capH - 1.5), 1.55, capPaint);
-        canvas.drawCircle(Offset(x, midY + capH + 1.5), 1.55, capPaint);
+      // Layer 3: bright luminous inner core filament (gives reference-image glowing sheen).
+      if (meter.active && amp > 0.10) {
+        final coreLen = barLen * 0.72;
+        final pCore = Offset(center.dx + cosA * (baseR + coreLen), center.dy + sinA * (baseR + coreLen));
+        corePaint
+          ..color = Colors.white.withValues(alpha: dark ? (0.45 + 0.40 * amp) : (0.35 + 0.30 * amp))
+          ..strokeWidth = 1.25;
+        canvas.drawLine(p0, pCore, corePaint);
       }
     }
   }
@@ -352,8 +368,8 @@ class RecordingWavePainter extends CustomPainter {
   bool shouldRepaint(RecordingWavePainter oldDelegate) =>
       oldDelegate.meter != meter ||
       oldDelegate.color != color ||
-      oldDelegate.lowColor != lowColor ||
       oldDelegate.peakColor != peakColor ||
       oldDelegate.dark != dark ||
+      oldDelegate.innerRadius != innerRadius ||
       oldDelegate.stepAnim != stepAnim;
 }
