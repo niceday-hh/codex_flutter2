@@ -100,7 +100,8 @@ abstract final class MemoColor {
 /// `test/ui_system_test.dart` (500 on white ≥4.5:1, 700 on white ≥7:1, and in
 /// dark mode 500 on the page ≥4.5:1).
 enum MemoAccent {
-  violet('紫'), indigo('靛蓝'), teal('青碧'), ember('赭橙');
+  violet('星紫'), indigo('靛蓝'), teal('青碧'), ember('赭橙'),
+  sakura('樱绯'), sky('晴空'), matcha('竹青'), plum('暮梅');
 
   const MemoAccent(this.label);
   final String label;
@@ -133,53 +134,105 @@ class MemoBrand {
 const brandVioletLight = MemoBrand(
   c50: Color(0xFFF7F4FF), c100: Color(0xFFF0ECFF), c200: Color(0xFFDDD2FF), c400: Color(0xFF8E6BF5),
   c500: Color(0xFF7252F6), c600: Color(0xFF5B3FD9), c700: Color(0xFF5334CC), c800: Color(0xFF3E2699),
-  dawn: Color(0xFFC2456F), nightTop: Color(0xFF4A3AA8), nightBottom: Color(0xFF241A63));
+  dawn: Color(0xFF9E3FD6), nightTop: Color(0xFF4A3AA8), nightBottom: Color(0xFF241A63));
 
 const brandIndigoLight = MemoBrand(
   c50: Color(0xFFF1F4FF), c100: Color(0xFFE5EAFF), c200: Color(0xFFC9D4FE), c400: Color(0xFF6B87F5),
   c500: Color(0xFF4468E8), c600: Color(0xFF3253CC), c700: Color(0xFF2A45A8), c800: Color(0xFF1D3178),
-  dawn: Color(0xFFB84A87), nightTop: Color(0xFF26305E), nightBottom: Color(0xFF161C3C));
+  dawn: Color(0xFF634AE0), nightTop: Color(0xFF26305E), nightBottom: Color(0xFF161C3C));
 
 const brandTealLight = MemoBrand(
   c50: Color(0xFFEDFAF6), c100: Color(0xFFDCF5EE), c200: Color(0xFFB7E7DA), c400: Color(0xFF3FA890),
   c500: Color(0xFF1A8168), c600: Color(0xFF146D59), c700: Color(0xFF105B4A), c800: Color(0xFF0A4033),
-  dawn: Color(0xFFA94B2E), nightTop: Color(0xFF1B3A36), nightBottom: Color(0xFF0F2220));
+  dawn: Color(0xFF176E8E), nightTop: Color(0xFF1B3A36), nightBottom: Color(0xFF0F2220));
 
 const brandEmberLight = MemoBrand(
   c50: Color(0xFFFFF7EF), c100: Color(0xFFFFEEDD), c200: Color(0xFFFFD6B2), c400: Color(0xFFD08340),
   c500: Color(0xFFB25C12), c600: Color(0xFF9E4F0F), c700: Color(0xFF83400B), c800: Color(0xFF5E2E07),
-  dawn: Color(0xFFC2456F), nightTop: Color(0xFF3A2A1E), nightBottom: Color(0xFF1F1710));
+  dawn: Color(0xFFBA3F4A), nightTop: Color(0xFF3A2A1E), nightBottom: Color(0xFF1F1710));
+
+const brandSakuraLight = MemoBrand(
+  c50: Color(0xFFFFF3F7), c100: Color(0xFFFFE4EE), c200: Color(0xFFFFC7DC), c400: Color(0xFFE06B97),
+  c500: Color(0xFFBF3668), c600: Color(0xFFA32856), c700: Color(0xFF8C1D48), c800: Color(0xFF631232),
+  dawn: Color(0xFF9B3E8E), nightTop: Color(0xFF4F223D), nightBottom: Color(0xFF2A1221));
+
+const brandSkyLight = MemoBrand(
+  c50: Color(0xFFEFF7FF), c100: Color(0xFFDFEEFF), c200: Color(0xFFBDDFFF), c400: Color(0xFF4E9AF2),
+  c500: Color(0xFF1B6EC9), c600: Color(0xFF1459A8), c700: Color(0xFF0E498D), c800: Color(0xFF093263),
+  dawn: Color(0xFF3E57D4), nightTop: Color(0xFF1B3666), nightBottom: Color(0xFF102040));
+
+const brandMatchaLight = MemoBrand(
+  c50: Color(0xFFF1F9F1), c100: Color(0xFFE2F2E2), c200: Color(0xFFC2E3C2), c400: Color(0xFF5AA35A),
+  c500: Color(0xFF367836), c600: Color(0xFF2A632A), c700: Color(0xFF225222), c800: Color(0xFF163816),
+  dawn: Color(0xFF1B7363), nightTop: Color(0xFF1F3B24), nightBottom: Color(0xFF112214));
+
+const brandPlumLight = MemoBrand(
+  c50: Color(0xFFFAF2FA), c100: Color(0xFFF2E3F4), c200: Color(0xFFE1C4E6), c400: Color(0xFFB56BC2),
+  c500: Color(0xFF91389E), c600: Color(0xFF7B2B87), c700: Color(0xFF682173), c800: Color(0xFF491552),
+  dawn: Color(0xFF6846BF), nightTop: Color(0xFF44224D), nightBottom: Color(0xFF24122B));
 
 /// Dark ramps are not the light ones inverted: 500 gets lighter so it can carry
 /// the page colour as label text, and 200 is a deep tint rather than a pastel.
 const brandVioletDark = MemoBrand(
   c50: Color(0xFF1F1A2E), c100: Color(0xFF2A2340), c200: Color(0xFF3B3160), c400: Color(0xFF9B82FF),
   c500: Color(0xFF8C74FF), c600: Color(0xFFA18CFF), c700: Color(0xFFC3B6FF), c800: Color(0xFFDFD7FF),
-  dawn: Color(0xFFC2456F), nightTop: Color(0xFF4A3AA8), nightBottom: Color(0xFF241A63));
+  dawn: Color(0xFF9E3FD6), nightTop: Color(0xFF4A3AA8), nightBottom: Color(0xFF241A63));
 
 const brandIndigoDark = MemoBrand(
   c50: Color(0xFF1A1F33), c100: Color(0xFF232B45), c200: Color(0xFF333F6B), c400: Color(0xFF8BA0FF),
   c500: Color(0xFF7D93FF), c600: Color(0xFF9AABFF), c700: Color(0xFFBFC9FF), c800: Color(0xFFDFE4FF),
-  dawn: Color(0xFFB84A87), nightTop: Color(0xFF26305E), nightBottom: Color(0xFF161C3C));
+  dawn: Color(0xFF634AE0), nightTop: Color(0xFF26305E), nightBottom: Color(0xFF161C3C));
 
 const brandTealDark = MemoBrand(
   c50: Color(0xFF14241F), c100: Color(0xFF1B2E28), c200: Color(0xFF274740), c400: Color(0xFF5FCBB2),
   c500: Color(0xFF4FBFA5), c600: Color(0xFF6BD0B8), c700: Color(0xFF9BE0CF), c800: Color(0xFFC8F0E4),
-  dawn: Color(0xFFA94B2E), nightTop: Color(0xFF1B3A36), nightBottom: Color(0xFF0F2220));
+  dawn: Color(0xFF176E8E), nightTop: Color(0xFF1B3A36), nightBottom: Color(0xFF0F2220));
 
 const brandEmberDark = MemoBrand(
   c50: Color(0xFF2A1E14), c100: Color(0xFF33261A), c200: Color(0xFF4A3722), c400: Color(0xFFE09A57),
   c500: Color(0xFFD98A45), c600: Color(0xFFEBA468), c700: Color(0xFFF5C599), c800: Color(0xFFFBE0C4),
-  dawn: Color(0xFFC2456F), nightTop: Color(0xFF3A2A1E), nightBottom: Color(0xFF1F1710));
+  dawn: Color(0xFFBA3F4A), nightTop: Color(0xFF3A2A1E), nightBottom: Color(0xFF1F1710));
+
+const brandSakuraDark = MemoBrand(
+  c50: Color(0xFF291822), c100: Color(0xFF361F2D), c200: Color(0xFF4F2D42), c400: Color(0xFFF28FB4),
+  c500: Color(0xFFEC7EA8), c600: Color(0xFFF499BC), c700: Color(0xFFF8BDD4), c800: Color(0xFFFCDCE8),
+  dawn: Color(0xFF9B3E8E), nightTop: Color(0xFF4F223D), nightBottom: Color(0xFF2A1221));
+
+const brandSkyDark = MemoBrand(
+  c50: Color(0xFF142030), c100: Color(0xFF1B2B40), c200: Color(0xFF273E5C), c400: Color(0xFF78B6FF),
+  c500: Color(0xFF66ACFF), c600: Color(0xFF85BDFF), c700: Color(0xFFB5D7FF), c800: Color(0xFFD9EAFF),
+  dawn: Color(0xFF3E57D4), nightTop: Color(0xFF1B3666), nightBottom: Color(0xFF102040));
+
+const brandMatchaDark = MemoBrand(
+  c50: Color(0xFF162418), c100: Color(0xFF1E3021), c200: Color(0xFF2B4530), c400: Color(0xFF84C984),
+  c500: Color(0xFF74BF74), c600: Color(0xFF8FD18F), c700: Color(0xFFB6E3B6), c800: Color(0xFFD8F2D8),
+  dawn: Color(0xFF1B7363), nightTop: Color(0xFF1F3B24), nightBottom: Color(0xFF112214));
+
+const brandPlumDark = MemoBrand(
+  c50: Color(0xFF241829), c100: Color(0xFF302038), c200: Color(0xFF462E52), c400: Color(0xFFD48CE0),
+  c500: Color(0xFFCA7CD8), c600: Color(0xFFDA96E6), c700: Color(0xFFE8BEF0), c800: Color(0xFFF4DCF8),
+  dawn: Color(0xFF6846BF), nightTop: Color(0xFF44224D), nightBottom: Color(0xFF24122B));
 
 const brandLightRamps = <MemoAccent, MemoBrand>{
-  MemoAccent.violet: brandVioletLight, MemoAccent.indigo: brandIndigoLight,
-  MemoAccent.teal: brandTealLight, MemoAccent.ember: brandEmberLight,
+  MemoAccent.violet: brandVioletLight,
+  MemoAccent.indigo: brandIndigoLight,
+  MemoAccent.teal: brandTealLight,
+  MemoAccent.ember: brandEmberLight,
+  MemoAccent.sakura: brandSakuraLight,
+  MemoAccent.sky: brandSkyLight,
+  MemoAccent.matcha: brandMatchaLight,
+  MemoAccent.plum: brandPlumLight,
 };
 
 const brandDarkRamps = <MemoAccent, MemoBrand>{
-  MemoAccent.violet: brandVioletDark, MemoAccent.indigo: brandIndigoDark,
-  MemoAccent.teal: brandTealDark, MemoAccent.ember: brandEmberDark,
+  MemoAccent.violet: brandVioletDark,
+  MemoAccent.indigo: brandIndigoDark,
+  MemoAccent.teal: brandTealDark,
+  MemoAccent.ember: brandEmberDark,
+  MemoAccent.sakura: brandSakuraDark,
+  MemoAccent.sky: brandSkyDark,
+  MemoAccent.matcha: brandMatchaDark,
+  MemoAccent.plum: brandPlumDark,
 };
 
 MemoBrand brandFor(MemoAccent accent, Brightness brightness) =>

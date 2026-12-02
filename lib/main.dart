@@ -1451,30 +1451,61 @@ class _MemoHomeState extends State<MemoHome> with WidgetsBindingObserver, Ticker
     ];
   }
 
-  Widget _accentPicker(Brightness brightness) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-    child: Row(children: [
-      for (final accent in MemoAccent.values) Expanded(child: GestureDetector(
-        key: ValueKey('accent-${accent.name}'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () { HapticFeedback.selectionClick(); appearance.setAccent(accent); },
-        child: Column(children: [
-          AnimatedContainer(duration: MemoMotion.fast, curve: MemoMotion.curve, height: 44,
-            margin: const EdgeInsets.symmetric(horizontal: 5),
-            decoration: BoxDecoration(color: brandFor(accent, brightness).c500,
-              borderRadius: BorderRadius.circular(MemoRadius.md),
-              border: Border.all(width: 2,
-                color: appearance.value.accent == accent ? context.colors.ink : Colors.transparent)),
-            // The tick has to clear 4.5:1 on its own swatch; the light-mode
-            // ramps are dark enough for white, the dark-mode ones are not.
-            child: appearance.value.accent == accent
-              ? Icon(Icons.check_rounded, size: 20,
-                  color: inkOn(brandFor(accent, brightness).c500)) : null),
-          const SizedBox(height: 7),
-          Text(accent.label, style: context.text.caption.copyWith(
-            color: appearance.value.accent == accent ? context.colors.ink : context.colors.muted,
-            fontWeight: appearance.value.accent == accent ? FontWeight.w600 : FontWeight.w400)),
-        ])))]));
+  void _pickRandomAccent() {
+    final others = MemoAccent.values.where((a) => a != appearance.value.accent).toList();
+    if (others.isEmpty) return;
+    HapticFeedback.selectionClick();
+    appearance.setAccent(others[math.Random().nextInt(others.length)]);
+  }
+
+  Widget _accentSwatch(MemoAccent accent, Brightness brightness) {
+    final active = appearance.value.accent == accent;
+    final swatch = brandFor(accent, brightness).c500;
+    return Expanded(child: GestureDetector(
+      key: ValueKey('accent-${accent.name}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () { HapticFeedback.selectionClick(); appearance.setAccent(accent); },
+      child: Column(children: [
+        AnimatedContainer(duration: MemoMotion.fast, curve: MemoMotion.curve, height: 42,
+          margin: const EdgeInsets.symmetric(horizontal: 4),
+          decoration: BoxDecoration(color: swatch,
+            borderRadius: BorderRadius.circular(MemoRadius.md),
+            border: Border.all(width: 2,
+              color: active ? context.colors.ink : Colors.transparent)),
+          child: active
+            ? Icon(Icons.check_rounded, size: 20, color: inkOn(swatch)) : null),
+        const SizedBox(height: 6),
+        Text(accent.label, style: context.text.caption.copyWith(
+          color: active ? context.colors.ink : context.colors.muted,
+          fontWeight: active ? FontWeight.w600 : FontWeight.w400)),
+      ])));
+  }
+
+  Widget _accentPicker(Brightness brightness) {
+    final all = MemoAccent.values;
+    final firstRow = all.take(4).toList();
+    final secondRow = all.skip(4).toList();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(children: [
+        Row(children: [for (final accent in firstRow) _accentSwatch(accent, brightness)]),
+        if (secondRow.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(children: [for (final accent in secondRow) _accentSwatch(accent, brightness)]),
+        ],
+        const SizedBox(height: 14),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const ValueKey('accent-random-button'),
+            onPressed: _pickRandomAccent,
+            icon: const Icon(Icons.shuffle_rounded, size: 18),
+            label: const Text('随机换一套美术色卡'),
+          ),
+        ),
+      ]),
+    );
+  }
 
   List<Widget> _settingsItems(SettingsCategory category, BuildContext sheetContext) => switch (category) {
     SettingsCategory.appearance => _appearanceItems(sheetContext),
@@ -1987,7 +2018,7 @@ class ReminderEditor extends StatefulWidget {
 class _ReminderEditorState extends State<ReminderEditor> {
   late final TextEditingController text;
   bool saving = false, manualTime = false, _showArtTune = false;
-  double _artVeil = 0.84;
+  double _artVeil = 0.78, _cardOpacity = 0.88;
   DateTime? countdownReference;
   Reminder get r => widget.reminder;
   @override void initState() { super.initState(); text = TextEditingController(text: r.text); countdownReference = widget.voice?.reference; }
@@ -2039,7 +2070,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
           child: LayoutBuilder(builder: (context, box) {
             final size = box.biggest;
             final canvasColor = context.colors.canvas;
-            final veil = _artVeil.clamp(0.68, 0.96);
+            final veil = _artVeil.clamp(0.50, 0.96);
             return Stack(clipBehavior: Clip.hardEdge, children: [
               Positioned.fromRect(
                 rect: art.placement(size),
@@ -2084,6 +2115,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
       initialData: CharacterArtCatalog.cached,
       builder: (context, snapshot) {
         final art = speaker == null ? null : snapshot.data?.entries[speaker];
+        final cardColor = art == null ? null : context.colors.surface.withValues(alpha: _cardOpacity);
         return Scaffold(
           appBar: AppBar(
             title: Text(r.id == 0 ? '新建提醒' : '编辑提醒'),
@@ -2102,6 +2134,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
             ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 24), children: [
               if (art != null && _showArtTune) ...[
                 MemoCard(
+                  color: context.colors.surface.withValues(alpha: _cardOpacity),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
@@ -2111,17 +2144,29 @@ class _ReminderEditorState extends State<ReminderEditor> {
                       Text('${(_artVeil * 100).round()}%', style: context.text.caption.copyWith(fontFeatures: MemoText.tabular)),
                     ]),
                     Slider(
-                      min: 0.68,
+                      min: 0.50,
                       max: 0.96,
                       value: _artVeil,
                       onChanged: (v) => setState(() => _artVeil = v),
+                    ),
+                    Row(children: [
+                      Icon(Icons.layers_outlined, size: 16, color: context.colors.brand500),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('卡片不透明度（透出人物）', style: context.text.label)),
+                      Text('${(_cardOpacity * 100).round()}%', style: context.text.caption.copyWith(fontFeatures: MemoText.tabular)),
+                    ]),
+                    Slider(
+                      min: 0.68,
+                      max: 1.0,
+                      value: _cardOpacity,
+                      onChanged: (v) => setState(() => _cardOpacity = v),
                     ),
                   ]),
                 ),
                 const SizedBox(height: 14),
               ],
       if (widget.voice != null) ...[
-        MemoCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        MemoCard(color: cardColor, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(!r.dateConfirmed ? '日期无效，请手动选择日期' : !r.timeConfirmed ? '请手动选择有效时间' : r.repeat == 'none' && !r.date.isAfter(DateTime.now()) ? '目标时间已过期，请修改或明确重新计时' : '请确认识别出的时间和内容', style:  TextStyle(color: context.colors.danger)),
           if (widget.voice!.settings.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(widget.voice!.settings.join(' · '))),
           if (widget.voice!.relativeDelay != null) ...[
@@ -2130,12 +2175,12 @@ class _ReminderEditorState extends State<ReminderEditor> {
           ],
         ])), const SizedBox(height: 14),
       ],
-      MemoCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      MemoCard(color: cardColor, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('提醒内容', style: TextStyle(fontWeight: FontWeight.w600)), const SizedBox(height: 12),
         TextField(controller: text, minLines: 2, maxLines: 5, maxLength: 2000,
           decoration: const InputDecoration(hintText: '写下一件重要的事…')),
       ])), const SizedBox(height: 14),
-      MemoCard(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
+      MemoCard(color: cardColor, padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
         ListTile(leading:  Icon(Icons.calendar_today_outlined, color: context.colors.brand500), title: const Text('日期'),
           trailing: Text(r.dateConfirmed ? '${r.date.year}年${r.date.month}月${r.date.day}日' : '请选择有效日期'), onTap: pickDate),
         ListTile(leading:  Icon(Icons.schedule_rounded, color: context.colors.brand500), title: const Text('时间'), trailing: Text(r.timeConfirmed ? r.preciseTime : '请选择时间'), onTap: pickTime),
@@ -2149,7 +2194,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
           })),
         ),
       ])), const SizedBox(height: 14),
-      MemoCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      MemoCard(color: cardColor, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('重复', style: context.text.subtitle), const SizedBox(height: 14),
         SizedBox(width: double.infinity, child: SegmentedButton<String>(showSelectedIcon: false,
           segments: const [ButtonSegment(value: 'none', label: Text('仅一次')), ButtonSegment(value: 'daily', label: Text('每天')), ButtonSegment(value: 'weekly', label: Text('每周'))],
@@ -2157,7 +2202,7 @@ class _ReminderEditorState extends State<ReminderEditor> {
         if (r.repeat == 'weekly') ...[const SizedBox(height: 16), Wrap(spacing: 8, runSpacing: 8, children: List.generate(7, (i) => FilterChip(
           label: Text(weekdays[i]), selected: r.days.contains(i + 1), onSelected: (v) => setState(() { if (v) { r.days.add(i + 1); } else { r.days.remove(i + 1); } }))))],
       ])), const SizedBox(height: 14),
-      MemoCard(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
+      MemoCard(color: cardColor, padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
         ListTile(title: Text('提醒方式', style: context.text.subtitle)),
         NotificationDisplayOptions(presentation: r.presentation, lockscreen: r.lockscreen,
           onPresentationChanged: (v) => setState(() => r.presentation = v),
@@ -2180,11 +2225,11 @@ class _ReminderEditorState extends State<ReminderEditor> {
             catch (e) { if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(memoSnackBar(niceError(e), error: true)); }
           }),
       ])), const SizedBox(height: 14),
-      MemoCard(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
+      MemoCard(color: cardColor, padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
         ListTile(title: Text('语音播报', style: context.text.subtitle)),
         SpeechOptions(groups: widget.store.voiceGroups, reminder: r, defaults: widget.store.defaults, onChanged: () async { if (mounted) setState(() {}); }),
       ])), const SizedBox(height: 14),
-      MemoCard(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
+      MemoCard(color: cardColor, padding: const EdgeInsets.symmetric(vertical: 5), child: Column(children: [
         ListTile(title: Text('未读再次提醒', style: context.text.subtitle), subtitle: Text('手动划掉通知或滑动确认后停止')),
         ListTile(leading:  Icon(Icons.timer_outlined, color: context.colors.brand500), title: const Text('时间间隔'), trailing: Text('${r.intervalMinutes} 分钟'), onTap: () async {
           final n = await numberDialog(context, '再次提醒间隔（分钟）', r.intervalMinutes, 1, 1440);
